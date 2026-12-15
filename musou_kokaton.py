@@ -72,6 +72,9 @@ class Bird(pg.sprite.Sprite):
         self.rect = self.image.get_rect()
         self.rect.center = xy
         self.speed = 10
+        # 追加機能4　stateとhyper_lifeを初期化
+        self.state = "normal"  # 通常状態or無敵状態
+        self.hyper_life = 0  # 無敵時間の残りフレーム
 
     def change_img(self, num: int, screen: pg.Surface):
         """
@@ -99,6 +102,15 @@ class Bird(pg.sprite.Sprite):
         if not (sum_mv[0] == 0 and sum_mv[1] == 0):
             self.dire = tuple(sum_mv)
             self.image = self.imgs[self.dire]
+        # 追加機能4：無敵状態のときの処理
+        if self.state == "hyper":  # 無敵状態のとき
+            self.image = pg.transform.laplacian(
+                self.image
+            )  # 画像をラプラシアンフィルタで変換
+            self.hyper_life -= 1
+            if self.hyper_life <= 0:
+                self.state = "normal"  # 無敵状態を解除
+
         screen.blit(self.image, self.rect)
 
 
@@ -136,7 +148,7 @@ class Bomb(pg.sprite.Sprite):
         self.rect.centerx = emy.rect.centerx
         self.rect.centery = emy.rect.centery + emy.rect.height // 2
         self.speed = 6
-        self.state = "active" # 爆弾の状態を追加
+        self.state = "active"  # 爆弾の状態を追加
 
     def update(self):
         """
@@ -291,10 +303,12 @@ class Score:
         self.image = self.font.render(f"Score: {self.value}", 0, self.color)
         screen.blit(self.image, self.rect)
 
+
 class Life:
     """
     残機数表示クラス
     """
+
     def __init__(self, num):
         self.num = num
 
@@ -303,11 +317,14 @@ class Life:
 
         points = [
             (
-                16*math.sin(t/100)**3 + 20,
-                -(13*math.cos(t/100)
-                  - 5*math.cos(2*t/100)
-                  - 2*math.cos(3*t/100)
-                  - math.cos(4*t/100)) + 20
+                16 * math.sin(t / 100) ** 3 + 20,
+                -(
+                    13 * math.cos(t / 100)
+                    - 5 * math.cos(2 * t / 100)
+                    - 2 * math.cos(3 * t / 100)
+                    - math.cos(4 * t / 100)
+                )
+                + 20,
             )
             for t in range(0, 628)
         ]
@@ -316,15 +333,14 @@ class Life:
 
     def update(self, screen):
         for i in range(self.num):
-            screen.blit(
-                self.image,
-                (WIDTH-50-(i+1)*50, HEIGHT-70)
-            )
+            screen.blit(self.image, (WIDTH - 50 - (i + 1) * 50, HEIGHT - 70))
+
 
 class Gravity(pg.sprite.Sprite):
     """
     画面全体を覆う重力に関するクラス
     """
+
     def __init__(self, life: int):
         """
         重力場Surfaceを生成する
@@ -344,12 +360,17 @@ class Gravity(pg.sprite.Sprite):
         self.life -= 1
         if self.life < 0:
             self.kill()
-class EMP:#機能3電磁パルスEMPクラス追加
+
+
+class EMP:  # 機能3電磁パルスEMPクラス追加
     """
     電磁パルス（EMP）に関するクラス
     発動時に存在する敵機と爆弾を無効化する
     """
-    def __init__(self, emys: pg.sprite.Group, bombs: pg.sprite.Group, screen: pg.Surface):
+
+    def __init__(
+        self, emys: pg.sprite.Group, bombs: pg.sprite.Group, screen: pg.Surface
+    ):
         """
         電磁パルスを発動し，敵機と爆弾を無効化する
         引数1 emys：Enemyインスタンスのグループ
@@ -358,7 +379,9 @@ class EMP:#機能3電磁パルスEMPクラス追加
         """
         for emy in emys:
             emy.interval = math.inf  # 爆弾を投下できなくする
-            emy.image = pg.transform.laplacian(emy.image)  # ラプラシアンフィルタを掛ける
+            emy.image = pg.transform.laplacian(
+                emy.image
+            )  # ラプラシアンフィルタを掛ける
 
         for bomb in bombs:
             bomb.speed /= 2  # 移動速度を半減する
@@ -391,19 +414,26 @@ def main():
     clock = pg.time.Clock()
     while True:
         key_lst = pg.key.get_pressed()
+        # 追加機能4：無敵状態にする条件
+        if key_lst[pg.K_RSHIFT] and score.value >= 100 and bird.state == "normal":
+            bird.state = "hyper"  # 無敵状態にする
+            bird.hyper_life = 500  # 無敵時間500フレーム
+            score.value -= 100  # スコアを-100する
+
         for event in pg.event.get():
             if event.type == pg.QUIT:
                 return 0
             if event.type == pg.KEYDOWN:
-                if  event.key == pg.K_SPACE and key_lst[pg.K_LSHIFT]:  # 左Shift + スペース
-                    beams.add(NeoBeam(bird, 3, 30).gen_beams())  # リストごと追加
-                else:
-                    beams.add(Beam(bird))
-                
+                if event.key == pg.K_SPACE:
+                    if key_lst[pg.K_LSHIFT]:  # 左Shift + スペース
+                        beams.add(NeoBeam(bird, 3, 30).gen_beams())  # リストごと追加
+                    else:
+                        beams.add(Beam(bird))
+
                 if event.key == pg.K_RETURN and score.value > 200:
                     score.value -= 200  # 消費スコア
-                    gravities.add(Gravity (400))
-           
+                    gravities.add(Gravity(400))
+
                 if event.key == pg.K_e:
                     if score.value > 20:
                         EMP(emys, bombs, screen)
@@ -436,8 +466,15 @@ def main():
 
         for emy in pg.sprite.groupcollide(emys, gravities, True, False).keys():
             exps.add(Explosion(emy, 100))  # 爆発エフェクト
-        for bomb in pg.sprite.spritecollide(bird, bombs, True):  # こうかとんと衝突した爆弾リスト
+        for bomb in pg.sprite.spritecollide(
+            bird, bombs, True
+        ):  # こうかとんと衝突した爆弾リスト
             if bomb.state == "inactive":
+                continue
+            # 追加機能4:無敵状態のときに爆発処理とスコア加算
+            if bird.state == "hyper":  # 無敵状態のとき
+                exps.add(Explosion(bomb, 50))  # 爆発エフェクト
+                score.value += 1  # 1点アップ
                 continue
             life.num -= 1
             if life.num <= 0:
