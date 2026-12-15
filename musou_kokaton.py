@@ -360,6 +360,28 @@ class Gravity(pg.sprite.Sprite):
         self.life -= 1
         if self.life < 0:
             self.kill()
+class Shield(pg.sprite.Sprite):
+    """
+    追加機能5:こうかとんのシールドに関するクラス
+    pg.sprite.Spriteを継承し、こうかとんの周りにシールドを表示する
+    """
+
+    def __init__(self, bird: Bird, life: int):
+        super().__init__()
+        self.image = pg.Surface((20, bird.rect.height * 2))
+        pg.draw.rect(self.image, (0, 0, 255), (0, 0, 20, bird.rect.height * 2))
+        vx, vy = bird.dire
+        angle = math.degrees(math.atan2(-vy, vx))
+        self.image = pg.transform.rotozoom(self.image, angle, 1.0)
+        self.rect = self.image.get_rect()
+        self.rect.centerx = bird.rect.centerx + bird.rect.width * vx
+        self.rect.centery = bird.rect.centery + bird.rect.height * vy
+        self.life = life
+
+    def update(self):
+        self.life -= 1
+        if self.life < 0:
+            self.kill()
 
 
 class EMP:  # 機能3電磁パルスEMPクラス追加
@@ -409,6 +431,7 @@ def main():
     exps = pg.sprite.Group()
     emys = pg.sprite.Group()
     gravities = pg.sprite.Group()
+    shields = pg.sprite.Group()  # 追加機能5:シールドのグループを作成
 
     tmr = 0
     clock = pg.time.Clock()
@@ -438,7 +461,17 @@ def main():
                     if score.value > 20:
                         EMP(emys, bombs, screen)
                         score.value -= 20
+
+                if event.key == pg.K_s and len(shields) == 0 and score.value > 50:  # 追加機能5:シールドを展開
+                    score.value -= 50  # シールド展開に50点消費
+                    shields.add(Shield(bird, 400))  # シールドの寿命を400フレームに設定
+
         screen.blit(bg_img, [0, 0])
+
+        for shield in pg.sprite.groupcollide(
+                    bombs, shields, True, False
+                ).keys():  # シールドと衝突した爆弾リスト
+                    exps.add(Explosion(shield, 50))  # 爆発エフェクト
 
         if tmr % 200 == 0:  # 200フレームに1回，敵機を出現させる
             emys.add(Enemy())
@@ -466,6 +499,7 @@ def main():
 
         for emy in pg.sprite.groupcollide(emys, gravities, True, False).keys():
             exps.add(Explosion(emy, 100))  # 爆発エフェクト
+        
         for bomb in pg.sprite.spritecollide(
             bird, bombs, True
         ):  # こうかとんと衝突した爆弾リスト
@@ -498,6 +532,8 @@ def main():
         gravities.draw(screen)
         score.update(screen)
         life.update(screen)
+        shields.update()
+        shields.draw(screen)  # 追加機能5:シールドを描画
         pg.display.update()
         tmr += 1
         clock.tick(50)
